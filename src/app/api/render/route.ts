@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
     videoPath = await assembleVideo(framesDir, audioPath, collisionTimes, duration, fps)
 
     // Stream MP4 back
-    const videoBytes = fs.readFileSync(videoPath)
+    const videoBytes = fs.readFileSync(/*turbopackIgnore: true*/ videoPath)
 
     return new NextResponse(videoBytes, {
       headers: {
