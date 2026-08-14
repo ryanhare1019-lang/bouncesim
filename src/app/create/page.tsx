@@ -6,7 +6,6 @@ import { ScoreProgress } from '@/components/ScoreProgress'
 import { ExportControls } from '@/components/ExportControls'
 import { findBestSim } from '@/lib/physics/scorer'
 import { AudioEngine } from '@/lib/audio/audioEngine'
-import { postToTikTok, postToInstagram } from '@/lib/export/social'
 import type { ScoredResult } from '@/lib/physics/scorer'
 import type { SimConfig } from '@/lib/physics/engine'
 
@@ -101,53 +100,9 @@ export default function CreatePage() {
     }
   }, [result, audioFile])
 
-  const handlePost = useCallback(async (platform: 'tiktok' | 'instagram') => {
-    if (!result || !audioFile) return
-
-    try {
-      // Get the video blob from rendering
-      const formData = new FormData()
-      formData.append('seed', String(result.seed))
-      formData.append('simType', result.config.simType)
-      formData.append('duration', String(result.config.duration))
-      formData.append('gravity', String(result.config.gravity))
-      formData.append('restitution', String(result.config.restitution))
-      if (result.config.evolveVariant) {
-        formData.append('evolveVariant', result.config.evolveVariant)
-      }
-      formData.append('resolution', '720x1280')
-      formData.append('audio', audioFile)
-      formData.append('collisionTimes', JSON.stringify(result.events.map(e => e.time)))
-
-      setIsExporting(true)
-      const res = await fetch('/api/render', { method: 'POST', body: formData })
-      if (!res.ok) {
-        throw new Error('Failed to render video')
-      }
-
-      const videoBlob = await res.blob()
-
-      // Post to platform
-      if (platform === 'tiktok') {
-        const accessToken = prompt('Enter TikTok access token:')
-        if (!accessToken) return
-        await postToTikTok(videoBlob, accessToken)
-        alert('TikTok post submitted!')
-      } else if (platform === 'instagram') {
-        const accessToken = prompt('Enter Instagram access token:')
-        if (!accessToken) return
-        const igUserId = prompt('Enter Instagram user ID:')
-        if (!igUserId) return
-        await postToInstagram(videoBlob, accessToken, igUserId)
-        alert('Instagram post submitted!')
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      alert(`Posting failed: ${message}`)
-    } finally {
-      setIsExporting(false)
-    }
-  }, [result, audioFile])
+  const handlePost = async (platform: 'tiktok' | 'instagram') => {
+    alert(`${platform} posting — OAuth not yet configured`)
+  }
 
   return (
     <main className="min-h-screen bg-zinc-950 p-4">
