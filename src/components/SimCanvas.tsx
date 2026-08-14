@@ -1,8 +1,10 @@
 'use client'
 import { useRef, useEffect } from 'react'
 import { CanvasRenderer } from '@/lib/renderer/canvasRenderer'
+import { buildSpiralScene } from '@/lib/physics/sims/spiralEscape'
 import type { ScoredResult } from '@/lib/physics/scorer'
 import type { AudioEngine } from '@/lib/audio/audioEngine'
+import type { RingInfo } from '@/lib/physics/sims/spiralEscape'
 
 interface Props {
   result: ScoredResult | null
@@ -12,7 +14,6 @@ interface Props {
 export function SimCanvas({ result, audioEngine }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const animRef = useRef<number>(0)
-  const frameIndexRef = useRef(0)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -26,33 +27,42 @@ export function SimCanvas({ result, audioEngine }: Props) {
       return
     }
 
-    // Capture result in a non-nullable local so the closure sees the narrowed type
     const capturedResult = result
-
-    frameIndexRef.current = 0
     const frames = capturedResult.frames
     const events = capturedResult.events
-    let lastFrameTime = performance.now()
-    const frameDuration = 1000 / 30 // 30fps playback
+    const simDuration = capturedResult.config.duration
+
+    // Pre-compute spiral ring base data (seeded, so deterministic)
+    let baseRings: RingInfo[] | null = null
+    if (capturedResult.config.simType === 'spiral') {
+      const scene = buildSpiralScene(capturedResult.config)
+      baseRings = scene.rings
+    }
+
+    const startTime = performance.now()
     let nextEventIndex = 0
+    let lastLoopCount = 0
 
     function tick(now: number) {
-      if (now - lastFrameTime < frameDuration) {
-        animRef.current = requestAnimationFrame(tick)
-        return
-      }
-      lastFrameTime = now
+      const elapsedSec = (now - startTime) / 1000
+      const loopCount = Math.floor(elapsedSec / simDuration)
+      const loopedTime = elapsedSec % simDuration
 
-      const i = frameIndexRef.current % frames.length
-      // Reset audio index when playback loops
-      if (i === 0 && frameIndexRef.current > 0) {
+      // Reset audio cursor on each loop
+      if (loopCount > lastLoopCount) {
         nextEventIndex = 0
+        lastLoopCount = loopCount
       }
-      const state = frames[i]
-      frameIndexRef.current++
 
-      // Fire collision audio events that fall within the current simulation time
+      // Map elapsed time → frame index (time-based, no fps cap)
+      const frameIndex = Math.min(
+        Math.floor((loopedTime / simDuration) * frames.length),
+        frames.length - 1,
+      )
+      const state = frames[frameIndex]!
       const simTime = state.time
+
+      // Fire audio events up to current sim time
       while (nextEventIndex < events.length && events[nextEventIndex]!.time <= simTime) {
         audioEngine?.onCollision()
         nextEventIndex++
@@ -60,10 +70,20 @@ export function SimCanvas({ result, audioEngine }: Props) {
 
       renderer.clear()
 
-      if (capturedResult.config.simType === 'circle-spikes') {
+      const simType = capturedResult.config.simType
+
+      if (simType === 'circle-spikes') {
         renderer.renderCircleArena(280, 12, 0, new Set())
-      } else if (capturedResult.config.simType === 'spiral') {
-        // Spiral rings are encoded in events/state — render balls only for now
+      } else if (simType === 'spiral' && baseRings) {
+        // Animate ring gaps by applying rotation for elapsed sim time
+        const animatedRings = baseRings.map(ring => ({
+          radius: ring.radius,
+          gapAngle: ring.gapAngle + ring.rotationSpeed * simTime,
+          gapSize: ring.gapSize,
+        }))
+        renderer.renderSpiralRings(animatedRings)
+      } else if (simType === 'multi-ball') {
+        renderer.renderCircleArena(280, 0, 0, new Set())
       }
 
       renderer.renderBalls(state.balls, new Set())
