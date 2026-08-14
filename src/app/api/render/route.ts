@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
   } finally {
     // Clean up temp files
     if (framesDir) {
-      fs.rmSync(framesDir, { recursive: true, force: true })
+      try { fs.rmSync(framesDir, { recursive: true, force: true }) } catch { /* ignore */ }
     }
     if (audioPath) {
       try { fs.unlinkSync(audioPath) } catch { /* ignore */ }
