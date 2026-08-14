@@ -1,8 +1,8 @@
 import type { Ball } from '../physics/engine'
 
 const GENERATION_COLORS = [
-  '#a855f7', '#3b82f6', '#22c55e', '#f59e0b',
-  '#ef4444', '#06b6d4', '#ec4899', '#84cc16',
+  '#facc15', '#3b82f6', '#22c55e', '#f97316',
+  '#ef4444', '#06b6d4', '#ec4899', '#a855f7',
 ]
 
 export class CanvasRenderer {
@@ -41,13 +41,13 @@ export class CanvasRenderer {
     const ctx = this.ctx
     const r = this.ts(arenaRadius)
 
-    // Arena circle — purple glow
-    ctx.shadowBlur = 24
+    // Arena circle
+    ctx.shadowBlur = 18
     ctx.shadowColor = '#a855f7'
     ctx.beginPath()
     ctx.arc(this.cx, this.cy, r, 0, Math.PI * 2)
     ctx.strokeStyle = '#a855f7'
-    ctx.lineWidth = 2
+    ctx.lineWidth = 4
     ctx.stroke()
     ctx.shadowBlur = 0
 
@@ -79,30 +79,36 @@ export class CanvasRenderer {
     }
   }
 
-  // Smooth arc-based spiral rings — gap moves fluidly as gapAngle changes
+  // Smooth arc-based spiral rings — gap moves fluidly, broken rings fade out
   renderSpiralRings(
     rings: Array<{ radius: number; gapAngle: number; gapSize: number }>,
-    brokenRings: Set<number> = new Set(),
+    brokenRingTimes: Map<number, number> = new Map(),
+    simTime: number = 0,
   ): void {
     const ctx = this.ctx
+    const FADE_DURATION = 0.35
 
     ctx.lineWidth = 3
 
     for (let i = 0; i < rings.length; i++) {
-      if (brokenRings.has(i)) continue
+      const brokenAt = brokenRingTimes.get(i)
+      let alpha = 1
+
+      if (brokenAt !== undefined) {
+        const elapsed = simTime - brokenAt
+        if (elapsed >= FADE_DURATION) continue
+        alpha = 1 - elapsed / FADE_DURATION
+      }
 
       const ring = rings[i]!
       const r = this.ts(ring.radius)
 
-      // Gap spans [gapAngle - gapSize/2, gapAngle + gapSize/2]
-      // Draw arc from gap end → gap start (going around the rest of the ring)
       const gapStart = ring.gapAngle - ring.gapSize / 2
       const gapEnd = ring.gapAngle + ring.gapSize / 2
 
-      // Color shifts from amber (inner) to pink (outer) for visual depth
-      const t = i / (rings.length - 1)
       const color = i < 2 ? '#f59e0b' : i < 4 ? '#f97316' : '#ec4899'
 
+      ctx.globalAlpha = alpha
       ctx.shadowBlur = 20
       ctx.shadowColor = color
       ctx.strokeStyle = color
@@ -110,9 +116,34 @@ export class CanvasRenderer {
       ctx.arc(this.cx, this.cy, r, gapEnd, gapStart + Math.PI * 2)
       ctx.stroke()
       ctx.shadowBlur = 0
-
-      void t // used via color selection above
+      ctx.globalAlpha = 1
     }
+  }
+
+  renderBallTrails(
+    trails: Map<string, Array<{ x: number; y: number; r: number }>>,
+    balls: Ball[],
+  ): void {
+    const ctx = this.ctx
+
+    for (const ball of balls) {
+      const trail = trails.get(ball.id)
+      if (!trail || trail.length < 2) continue
+
+      const color = GENERATION_COLORS[ball.generation % GENERATION_COLORS.length]!
+
+      for (let i = 0; i < trail.length; i++) {
+        const t = i / trail.length // 0 = oldest, 1 = newest
+        const point = trail[i]!
+        ctx.globalAlpha = t * 0.45
+        const r = Math.max(1, this.ts(point.r) * (0.25 + t * 0.75))
+        ctx.beginPath()
+        ctx.arc(this.tx(point.x), this.ty(point.y), r, 0, Math.PI * 2)
+        ctx.fillStyle = color
+        ctx.fill()
+      }
+    }
+    ctx.globalAlpha = 1
   }
 
   renderBalls(balls: Ball[], flashBallIds: Set<string>): void {
