@@ -11,6 +11,10 @@ interface Props {
   audioEngine: AudioEngine | null
 }
 
+function ballDist(ball: { pos: { x: number; y: number } }): number {
+  return Math.sqrt(ball.pos.x ** 2 + ball.pos.y ** 2)
+}
+
 export function SimCanvas({ result, audioEngine }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const animRef = useRef<number>(0)
@@ -31,30 +35,33 @@ export function SimCanvas({ result, audioEngine }: Props) {
     const frames = capturedResult.frames
     const events = capturedResult.events
     const simDuration = capturedResult.config.duration
+    const simType = capturedResult.config.simType
 
-    // Pre-compute spiral ring base data (seeded, so deterministic)
+    // Pre-build spiral ring data from seed (deterministic)
     let baseRings: RingInfo[] | null = null
-    if (capturedResult.config.simType === 'spiral') {
-      const scene = buildSpiralScene(capturedResult.config)
-      baseRings = scene.rings
+    if (simType === 'spiral') {
+      baseRings = buildSpiralScene(capturedResult.config).rings
     }
 
     const startTime = performance.now()
     let nextEventIndex = 0
     let lastLoopCount = 0
+    // Track which spiral rings the ball has escaped (by index)
+    const brokenRings = new Set<number>()
 
     function tick(now: number) {
       const elapsedSec = (now - startTime) / 1000
       const loopCount = Math.floor(elapsedSec / simDuration)
       const loopedTime = elapsedSec % simDuration
 
-      // Reset audio cursor on each loop
+      // Reset audio + broken rings on each loop
       if (loopCount > lastLoopCount) {
         nextEventIndex = 0
         lastLoopCount = loopCount
+        brokenRings.clear()
       }
 
-      // Map elapsed time → frame index (time-based, no fps cap)
+      // Time-based frame lookup — no fps cap, runs at native refresh rate
       const frameIndex = Math.min(
         Math.floor((loopedTime / simDuration) * frames.length),
         frames.length - 1,
@@ -62,26 +69,33 @@ export function SimCanvas({ result, audioEngine }: Props) {
       const state = frames[frameIndex]!
       const simTime = state.time
 
-      // Fire audio events up to current sim time
+      // Fire collision audio at correct sim time
       while (nextEventIndex < events.length && events[nextEventIndex]!.time <= simTime) {
         audioEngine?.onCollision()
         nextEventIndex++
       }
 
-      renderer.clear()
+      // Detect ring breaks: ball crossed outside a ring's radius
+      if (baseRings && state.balls[0]) {
+        const d = ballDist(state.balls[0])
+        baseRings.forEach((ring, i) => {
+          if (!brokenRings.has(i) && d > ring.radius) {
+            brokenRings.add(i)
+          }
+        })
+      }
 
-      const simType = capturedResult.config.simType
+      renderer.clear()
 
       if (simType === 'circle-spikes') {
         renderer.renderCircleArena(280, 12, 0, new Set())
       } else if (simType === 'spiral' && baseRings) {
-        // Animate ring gaps by applying rotation for elapsed sim time
         const animatedRings = baseRings.map(ring => ({
           radius: ring.radius,
           gapAngle: ring.gapAngle + ring.rotationSpeed * simTime,
           gapSize: ring.gapSize,
         }))
-        renderer.renderSpiralRings(animatedRings)
+        renderer.renderSpiralRings(animatedRings, brokenRings)
       } else if (simType === 'multi-ball') {
         renderer.renderCircleArena(280, 0, 0, new Set())
       }

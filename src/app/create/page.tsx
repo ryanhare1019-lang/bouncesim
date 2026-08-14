@@ -14,7 +14,7 @@ type PartialConfig = Omit<SimConfig, 'seed'>
 const DEFAULT_CONFIG: PartialConfig = {
   simType: 'circle-spikes',
   duration: 60,
-  gravity: 300,
+  gravity: 120,
   restitution: 0.85,
   evolveVariant: 'grow',
 }

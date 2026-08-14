@@ -1,6 +1,5 @@
 import type { Ball } from '../physics/engine'
 
-// Generation colors cycling for multi-ball sims
 const GENERATION_COLORS = [
   '#a855f7', '#3b82f6', '#22c55e', '#f59e0b',
   '#ef4444', '#06b6d4', '#ec4899', '#84cc16',
@@ -20,7 +19,6 @@ export class CanvasRenderer {
     this.height = height
     this.cx = width / 2
     this.cy = height / 2
-    // Scale simulation coords (arena ~300px radius) to canvas
     this.scale = Math.min(width, height) / 700
   }
 
@@ -29,20 +27,9 @@ export class CanvasRenderer {
     this.ctx.fillRect(0, 0, this.width, this.height)
   }
 
-  /** Translate simulation x → canvas x */
-  private tx(x: number): number {
-    return this.cx + x * this.scale
-  }
-
-  /** Translate simulation y → canvas y */
-  private ty(y: number): number {
-    return this.cy + y * this.scale
-  }
-
-  /** Scale a simulation radius → canvas radius */
-  private ts(r: number): number {
-    return r * this.scale
-  }
+  private tx(x: number): number { return this.cx + x * this.scale }
+  private ty(y: number): number { return this.cy + y * this.scale }
+  private ts(r: number): number { return r * this.scale }
 
   renderCircleArena(
     arenaRadius: number,
@@ -50,22 +37,23 @@ export class CanvasRenderer {
     angleOffset: number,
     flashBallIds: Set<string>,
   ): void {
-    // flashBallIds is consumed by renderBalls; unused here but kept in signature for API consistency
     void flashBallIds
-
     const ctx = this.ctx
     const r = this.ts(arenaRadius)
 
-    // Arena circle border
+    // Arena circle — purple glow
+    ctx.shadowBlur = 24
+    ctx.shadowColor = '#a855f7'
     ctx.beginPath()
     ctx.arc(this.cx, this.cy, r, 0, Math.PI * 2)
     ctx.strokeStyle = '#a855f7'
     ctx.lineWidth = 2
     ctx.stroke()
+    ctx.shadowBlur = 0
 
-    // Spikes — filled purple triangles pointing inward
-    const spikeHalfAngle = 0.18  // radians, half-width of spike base on arena circumference
-    const spikeInset = 40        // how far the tip is inward from the arena edge (sim units)
+    // Spikes — glowing purple triangles
+    const spikeHalfAngle = 0.18
+    const spikeInset = 40
 
     for (let i = 0; i < spikeCount; i++) {
       const angle = angleOffset + (i / spikeCount) * Math.PI * 2
@@ -78,6 +66,8 @@ export class CanvasRenderer {
       const b2x = this.tx(arenaRadius * Math.cos(angle + spikeHalfAngle))
       const b2y = this.ty(arenaRadius * Math.sin(angle + spikeHalfAngle))
 
+      ctx.shadowBlur = 16
+      ctx.shadowColor = '#a855f7'
       ctx.beginPath()
       ctx.moveTo(b1x, b1y)
       ctx.lineTo(tipX, tipY)
@@ -85,36 +75,43 @@ export class CanvasRenderer {
       ctx.closePath()
       ctx.fillStyle = '#a855f7'
       ctx.fill()
+      ctx.shadowBlur = 0
     }
   }
 
+  // Smooth arc-based spiral rings — gap moves fluidly as gapAngle changes
   renderSpiralRings(
     rings: Array<{ radius: number; gapAngle: number; gapSize: number }>,
+    brokenRings: Set<number> = new Set(),
   ): void {
     const ctx = this.ctx
-    const SEGMENTS = 64
 
-    ctx.strokeStyle = '#f59e0b'
     ctx.lineWidth = 3
 
-    for (const ring of rings) {
+    for (let i = 0; i < rings.length; i++) {
+      if (brokenRings.has(i)) continue
+
+      const ring = rings[i]!
       const r = this.ts(ring.radius)
-      const step = (Math.PI * 2) / SEGMENTS
 
+      // Gap spans [gapAngle - gapSize/2, gapAngle + gapSize/2]
+      // Draw arc from gap end → gap start (going around the rest of the ring)
+      const gapStart = ring.gapAngle - ring.gapSize / 2
+      const gapEnd = ring.gapAngle + ring.gapSize / 2
+
+      // Color shifts from amber (inner) to pink (outer) for visual depth
+      const t = i / (rings.length - 1)
+      const color = i < 2 ? '#f59e0b' : i < 4 ? '#f97316' : '#ec4899'
+
+      ctx.shadowBlur = 20
+      ctx.shadowColor = color
+      ctx.strokeStyle = color
       ctx.beginPath()
-      for (let i = 0; i < SEGMENTS; i++) {
-        const a1 = i * step
-        const a2 = (i + 1) * step
-        const mid = (a1 + a2) / 2
-
-        // Check if this segment falls inside the gap
-        const diff = ((mid - ring.gapAngle) + Math.PI * 3) % (Math.PI * 2) - Math.PI
-        if (Math.abs(diff) < ring.gapSize / 2) continue
-
-        ctx.moveTo(this.cx + r * Math.cos(a1), this.cy + r * Math.sin(a1))
-        ctx.lineTo(this.cx + r * Math.cos(a2), this.cy + r * Math.sin(a2))
-      }
+      ctx.arc(this.cx, this.cy, r, gapEnd, gapStart + Math.PI * 2)
       ctx.stroke()
+      ctx.shadowBlur = 0
+
+      void t // used via color selection above
     }
   }
 
@@ -129,16 +126,22 @@ export class CanvasRenderer {
       const color = GENERATION_COLORS[ball.generation % GENERATION_COLORS.length]!
       const fillColor = isFlashing ? '#ffffff' : color
 
-      // Glow pass first (behind the solid fill)
-      ctx.shadowBlur = 12
+      // Strong glow — two passes for intensity
+      ctx.shadowBlur = 30
       ctx.shadowColor = color
-
       ctx.beginPath()
       ctx.arc(x, y, r, 0, Math.PI * 2)
       ctx.fillStyle = fillColor
       ctx.fill()
 
-      // Reset shadow so it doesn't bleed into other draws
+      // Second pass: tighter core glow
+      ctx.shadowBlur = 10
+      ctx.shadowColor = '#ffffff'
+      ctx.beginPath()
+      ctx.arc(x, y, r * 0.6, 0, Math.PI * 2)
+      ctx.fillStyle = fillColor
+      ctx.fill()
+
       ctx.shadowBlur = 0
     }
   }

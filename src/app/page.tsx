@@ -12,7 +12,7 @@ export default function LandingPage() {
       {
         simType: 'circle-spikes',
         duration: 60,
-        gravity: 300,
+        gravity: 120,
         restitution: 0.85,
         evolveVariant: 'grow',
       },
