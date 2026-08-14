@@ -44,6 +44,10 @@ export function SimCanvas({ result, audioEngine }: Props) {
       lastFrameTime = now
 
       const i = frameIndexRef.current % frames.length
+      // Reset audio index when playback loops
+      if (i === 0 && frameIndexRef.current > 0) {
+        nextEventIndex = 0
+      }
       const state = frames[i]
       frameIndexRef.current++
 

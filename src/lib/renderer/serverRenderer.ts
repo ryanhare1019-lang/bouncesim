@@ -4,6 +4,7 @@ import * as path from 'path'
 import * as os from 'os'
 import type { ScoredResult } from '../physics/scorer'
 import type { SimState, Ball } from '../physics/engine'
+import { createPRNG } from '../physics/seededRandom'
 
 const GENERATION_COLORS = [
   '#a855f7', '#3b82f6', '#22c55e', '#f59e0b',
@@ -58,6 +59,22 @@ function renderFrame(
       ctx.fillStyle = '#a855f7'
       ctx.fill()
     }
+  } else if (simType === 'multi-ball') {
+    const arenaRadius = 280 * scale
+    ctx.beginPath()
+    ctx.arc(cx, cy, arenaRadius, 0, Math.PI * 2)
+    ctx.strokeStyle = '#a855f7'
+    ctx.lineWidth = 2 * scale
+    ctx.stroke()
+  } else if (simType === 'spiral') {
+    const RING_RADII = [80, 140, 200, 260, 320]
+    for (const r of RING_RADII) {
+      ctx.beginPath()
+      ctx.arc(cx, cy, r * scale, 0, Math.PI * 2)
+      ctx.strokeStyle = '#f59e0b'
+      ctx.lineWidth = 2 * scale
+      ctx.stroke()
+    }
   }
 
   // Balls
@@ -83,8 +100,12 @@ export async function renderToFrames(
 ): Promise<string> {
   const framesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bouncesync-'))
   const scale = Math.min(width, height) / 700
-  const angleOffset = 0
   const { frames, config } = result
+  let angleOffset = 0
+  if (config.simType === 'circle-spikes') {
+    const rng = createPRNG(config.seed)
+    angleOffset = rng() * Math.PI * 2
+  }
   const totalFrames = Math.ceil(config.duration * fps)
   const framesPerSimFrame = frames.length / totalFrames
 
